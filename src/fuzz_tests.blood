@@ -152,7 +152,7 @@ priv fn fuzz_entity_input(mut t: std.Tape, max_tokens: u64) -> str {
 }
 
 priv fn fuzz_lang(mut t: std.Tape) -> str {
-    let k = t.pick(8)
+    let k = t.pick(10)
     if k == 0 { "auto" }
     else if k == 1 { "en" }
     else if k == 2 { "es" }
@@ -160,6 +160,8 @@ priv fn fuzz_lang(mut t: std.Tape) -> str {
     else if k == 4 { "es-BO" }
     else if k == 5 { "fr" }
     else if k == 6 { "" }
+    else if k == 7 { "de" }
+    else if k == 8 { "de-DE" }
     else { t.utf8(8) }
 }
 

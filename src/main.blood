@@ -154,10 +154,10 @@ priv fn validate_fail_on(val: str) -> str fails { CliError } {
 
 priv fn validate_lang(val: str) -> str fails { CliError } {
     let lower = to_ascii_lower(val.trim())
-    if lower == "en" || lower == "es" || lower == "auto" {
+    if lower == "en" || lower == "es" || lower == "de" || lower == "auto" {
         lower
     } else {
-        fail CliError { message: "invalid --lang '$val' (expected en, es, or auto)" }
+        fail CliError { message: "invalid --lang '$val' (expected en, es, de, or auto)" }
     }
 }
 
@@ -618,7 +618,7 @@ pub fn parse_cli_args(args: Vec<str>) -> CliCommand fails { CliError } {
 
 pub fn help_text() -> str {
     let out = ""
-    out.push("vrakhir 0.2.4 - SEO, Readability & AEO checker CLI (EN/ES)\n\n")
+    out.push("vrakhir 0.2.5 - SEO, Readability & AEO checker CLI (EN/ES/DE)\n\n")
     out.push("USAGE:\n")
     out.push("  vrakhir check <file|url|-> [options]\n")
     out.push("  vrakhir site <base-url|dir> [options]\n")
@@ -631,7 +631,7 @@ pub fn help_text() -> str {
     out.push("  --synonyms \"s1,s2\"     Keyphrase synonyms (comma-separated)\n")
     out.push("  --location \"t1,t2\"     Local business town/service area(s) for AI-answer checks\n")
     out.push("  --service \"s1,s2\"      Local business core service(s) for AI-answer checks\n")
-    out.push("  --lang en|es|auto      Language for readability & checks (default: auto)\n")
+    out.push("  --lang en|es|de|auto   Language for readability & checks (default: auto)\n")
     out.push("  --url <url>            Page or canonical URL for slug & link checks\n")
     out.push("  --format compact|json|markdown  Output format (default: compact)\n")
     out.push("  --verbose              Include passing checks in compact/markdown output\n")
@@ -668,7 +668,7 @@ pub fn subcommand_help_text(cmd: str) -> str {
         out.push("  --synonyms \"s1,s2\"              Keyphrase synonyms (comma-separated)\n")
         out.push("  --location \"t1,t2\"              Local business town/service area(s) (alias: --town)\n")
         out.push("  --service \"s1,s2\"               Local business core service(s) for AI-answer checks\n")
-        out.push("  --lang en|es|auto               Language for readability & checks (default: auto)\n")
+        out.push("  --lang en|es|de|auto            Language for readability & checks (default: auto)\n")
         out.push("  --url <url>                     Page or canonical URL for slug & link checks\n")
         out.push("  --format compact|json|markdown  Output format (default: compact)\n")
         out.push("  --verbose, -v                   Include passing checks in output\n")
@@ -2187,7 +2187,7 @@ priv fn dispatch_non_site_command(cmd: CliCommand) -> u8 needs { std.sys.Fs, std
             0
         },
         CliCommand.Version => {
-            write_stdout("vrakhir 0.2.4\n")
+            write_stdout("vrakhir 0.2.5\n")
             0
         },
         CliCommand.Check(cfg) => run_check_command(cfg),

@@ -2,6 +2,10 @@
 
 All notable changes to `vrakhir` are documented in this file.
 
+## [v0.2.5] - 2026-12-28
+
+- **German readability and AEO support (`--lang de`)**: Added German alongside English and Spanish. Language is auto-detected from `<html lang="de">`, `de-DE`, `de-AT`, `de-CH`, text heuristics, or forced with `--lang de`. Readability uses Flesch-Amstad (`180 - ASL - 58.5 * ASW`), German syllable counting (umlauts, diphthongs, doubled long vowels, `qu`, and `y`), German transition words and phrases, Satzklammer-aware `werden`-passive detection, and German abbreviation/ordinal sentence splitting. AEO recognizes German W-Fragen and verb-first question headings on both standard and fast audit paths. Declared unsupported languages now emit a single warning instead of silently falling back to English scoring.
+
 ## [v0.2.4] - 2026-12-27
 
 - **Local business AI-answer checks (`--location`/`--town`, `--service`, `aeo-local-title`, `aeo-local-basics`)**: Added optional `--location` (alias `--town`) and `--service` flags on `check` and `site` so AI agents can pass a business's town(s) and core service(s) for sub-millisecond deterministic checks. Emits plain warnings when `<title>` is missing the town or service (handling EN/ES accents, natural phrasing, multi-town lists, and stripping trailing 2-letter state qualifiers like `TX` in `"Austin, TX"`), plus checks H1/intro presence, `LocalBusiness` JSON-LD, and phone contact (`tel:` link or schema `telephone`). Also infers the town zero-config when `LocalBusiness` JSON-LD already declares `addressLocality` or `areaServed`, and skips utility/legal pages (`/privacy-policy`, `/terms`, `/404`, etc.) during whole-site sweeps.

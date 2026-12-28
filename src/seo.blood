@@ -3059,7 +3059,7 @@ priv fn check_technical_and_social(doc: HtmlDocument, page_url: str, mut out: Ve
             Severity.Warning,
             "Missing <html lang> attribute",
             "The <html> element does not specify a valid lang attribute.",
-            "Add lang=\"en\" or lang=\"es\" (matching the page language) to the <html> tag.",
+            "Add lang=\"en\", lang=\"es\", or lang=\"de\" (matching the page language) to the <html> tag.",
         ))
     }
 

@@ -898,6 +898,22 @@ priv fn is_question_heading_bytes(b: [u8]) -> bool {
             || html_starts_with_ascii_ci(s, b"where ")
             || html_starts_with_ascii_ci(s, b"who ")
             || html_starts_with_ascii_ci(s, b"which ")
+            || html_starts_with_ascii_ci(s, b"wie ")
+            || html_starts_with_ascii_ci(s, b"was ")
+            || html_starts_with_ascii_ci(s, b"warum ")
+            || html_starts_with_ascii_ci(s, b"wann ")
+            || html_starts_with_ascii_ci(s, b"wo ")
+            || html_starts_with_ascii_ci(s, b"wer ")
+            || html_starts_with_ascii_ci(s, b"welche ")
+            || html_starts_with_ascii_ci(s, b"welcher ")
+            || html_starts_with_ascii_ci(s, b"welches ")
+            || html_starts_with_ascii_ci(s, b"wieso ")
+            || html_starts_with_ascii_ci(s, b"weshalb ")
+            || html_starts_with_ascii_ci(s, b"wof\xc3\xbcr ")
+            || html_starts_with_ascii_ci(s, b"womit ")
+            || html_starts_with_ascii_ci(s, b"wieviel ")
+            || html_starts_with_ascii_ci(s, b"woher ")
+            || html_starts_with_ascii_ci(s, b"wohin ")
     } else if c0 == 99 {
         html_starts_with_ascii_ci(s, b"can ")
             || html_starts_with_ascii_ci(s, b"como ")
@@ -915,10 +931,26 @@ priv fn is_question_heading_bytes(b: [u8]) -> bool {
             || html_starts_with_ascii_ci(s, b"d\xc3\xb3nde ")
     } else if c0 == 105 {
         html_starts_with_ascii_ci(s, b"is ")
+            || html_starts_with_ascii_ci(s, b"ist ")
     } else if c0 == 97 {
         html_starts_with_ascii_ci(s, b"are ")
     } else if c0 == 115 {
         html_starts_with_ascii_ci(s, b"should ")
+            || html_starts_with_ascii_ci(s, b"sind ")
+            || html_starts_with_ascii_ci(s, b"sollte ")
+            || html_starts_with_ascii_ci(s, b"sollten ")
+    } else if c0 == 107 {
+        html_starts_with_ascii_ci(s, b"kann ")
+            || html_starts_with_ascii_ci(s, b"k\xc3\xb6nnen ")
+    } else if c0 == 109 {
+        html_starts_with_ascii_ci(s, b"muss ")
+            || html_starts_with_ascii_ci(s, b"m\xc3\xbcssen ")
+    } else if c0 == 103 {
+        html_starts_with_ascii_ci(s, b"gibt es ")
+    } else if c0 == 108 {
+        html_starts_with_ascii_ci(s, b"lohnt sich ")
+    } else if c0 == 102 {
+        html_starts_with_ascii_ci(s, b"funktioniert ")
     } else if c0 == 113 {
         html_starts_with_ascii_ci(s, b"que ")
             || html_starts_with_ascii_ci(s, b"qu\xc3\xa9 ")

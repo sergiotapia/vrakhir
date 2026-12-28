@@ -1205,3 +1205,21 @@ test "cli_site_local_business_flags_service_pages_and_skips_utility_pages" {
     }
     assert(!privacy_has_local)
 }
+
+test "cli_parse_check_accepts_lang_de_and_rejects_unknown_language" {
+    let cmd = parse_cli_args(["check", "seite.html", "--lang", "de", "--format", "json"])?
+    match cmd {
+        CliCommand.Check(cfg) => {
+            assert(cfg.target == "seite.html")
+            assert(cfg.lang == "de")
+        },
+        _ => assert(false),
+    }
+
+    let err_msg = match (try parse_cli_args(["check", "seite.html", "--lang", "fr"])) {
+        .Ok(_) => "",
+        .Err(e) => e.message,
+    }
+    assert(err_msg.contains("invalid --lang 'fr'"))
+    assert(err_msg.contains("de"))
+}

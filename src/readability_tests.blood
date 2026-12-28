@@ -289,3 +289,163 @@ test "clickable card-grid links are excluded from prose readability while editor
     let trans_c = find_readability_check(checks, "readability-transition-words")
     assert trans_c is .Some(c) && c.severity == "good"
 }
+
+test "detect_language supports German variants, --lang de, heuristic, and unsupported codes" {
+    let auto_opts = default_audit_options()
+    let de_doc = parse_document("<html lang=\"de-DE\"><body><p>Der schnelle braune Fuchs springt über den faulen Hund.</p></body></html>", "")
+    let de_at_doc = parse_document("<html lang=\"de-AT\"><body><p>Der schnelle braune Fuchs springt über den faulen Hund.</p></body></html>", "")
+    let de_ch_doc = parse_document("<html lang=\"de-CH\"><body><p>Der schnelle braune Fuchs springt über den faulen Hund.</p></body></html>", "")
+    let en_doc = parse_document("<html lang=\"en-US\"><body><p>The quick brown fox jumps over the lazy dog.</p></body></html>", "")
+
+    assert detect_language(de_doc, auto_opts) == "de"
+    assert detect_language(de_at_doc, auto_opts) == "de"
+    assert detect_language(de_ch_doc, auto_opts) == "de"
+
+    let force_de = AuditOptions { url: "", keyphrases: [], synonyms: [], lang: "de", locations: [], services: [] }
+    assert detect_language(en_doc, force_de) == "de"
+    assert detect_language(de_doc, force_de) == "de"
+
+    let no_lang_de = parse_document("<html><body><p>Wie kauft man ein Haus in der Stadt? Außerdem ist es einfach, die Preise in jeder Gegend zu vergleichen und das Angebot in Ruhe zu prüfen.</p></body></html>", "")
+    assert detect_language(no_lang_de, auto_opts) == "de"
+
+    let fr_doc = parse_document("<html lang=\"fr-FR\"><body><p>Le renard brun rapide saute par-dessus le chien paresseux.</p></body></html>", "")
+    assert detect_language(fr_doc, auto_opts) == "fr"
+}
+
+test "detect_language does not classify Swedish or Turkish text as German on umlauts alone" {
+    let auto_opts = default_audit_options()
+
+    let no_lang_sv = parse_document("<html><body><p>Snabba bruna rävar hoppar över lata hundar i skogen. Djuren springer genom den täta skogen och gömmer sig bland träden.</p></body></html>", "")
+    assert detect_language(no_lang_sv, auto_opts) != "de"
+
+    let no_lang_tr = parse_document("<html><body><p>Hızlı kahverengi tilki tembel köpeğin üzerinden atlar. Evden çıkıp bahçeye yürür ve hızla uzaklaşır.</p></body></html>", "")
+    assert detect_language(no_lang_tr, auto_opts) != "de"
+
+    let no_lang_de_words_only = parse_document("<html><body><p>Der Mann ist nicht zu Hause und die Frau hat das Essen schon gemacht.</p></body></html>", "")
+    assert detect_language(no_lang_de_words_only, auto_opts) == "de"
+}
+
+test "german syllable counter handles umlauts, diphthongs, long vowels, qu, y, and compounds" {
+    assert count_syllables_de("Haus") == 1
+    assert count_syllables_de("groß") == 1
+    assert count_syllables_de("Staat") == 1
+    assert count_syllables_de("Boot") == 1
+    assert count_syllables_de("See") == 1
+    assert count_syllables_de("Typ") == 1
+    assert count_syllables_de("Wasser") == 2
+    assert count_syllables_de("Zeitung") == 2
+    assert count_syllables_de("Mädchen") == 2
+    assert count_syllables_de("Bücher") == 2
+    assert count_syllables_de("Liebe") == 2
+    assert count_syllables_de("Freude") == 2
+    assert count_syllables_de("Kaffee") == 2
+    assert count_syllables_de("Quelle") == 2
+    assert count_syllables_de("System") == 2
+    assert count_syllables_de("Übung") == 2
+    assert count_syllables_de("Gebäude") == 3
+    assert count_syllables_de("Qualität") == 3
+    assert count_syllables_de("Nation") == 3
+    assert count_syllables_de("Krankenhausaufenthalt") == 6
+}
+
+test "run_readability_checks passes clean German article using Flesch-Amstad" {
+    let html = """
+<html lang="de-DE">
+<body>
+  <h1>Kurze Anleitung für guten Kaffee</h1>
+  <p>Guter Kaffee beginnt mit frischen Bohnen. Zuerst mahlst du die Bohnen direkt vor dem Brühen. Außerdem erhitzt du sauberes Wasser bis kurz vor dem Kochen.</p>
+  <h2>Schritt für Schritt</h2>
+  <p>Gieße das heiße Wasser langsam über das Pulver. Danach wartest du kurz, damit der Kaffee aufblühen kann. Schließlich genießt du die warme Tasse in Ruhe.</p>
+</body>
+</html>
+"""
+    let doc = parse_document(html, "https://example.com/kaffee")
+    let checks = run_readability_checks(doc, default_audit_options())
+
+    let score_c = find_readability_check(checks, "readability-score")
+    assert score_c is .Some(c) && c.severity == "good" && c.detail.contains("Flesch-Amstad")
+
+    let sent_c = find_readability_check(checks, "readability-sentence-length")
+    assert sent_c is .Some(c) && c.severity == "good"
+
+    let para_c = find_readability_check(checks, "readability-paragraph-length")
+    assert para_c is .Some(c) && c.severity == "good"
+
+    let trans_c = find_readability_check(checks, "readability-transition-words")
+    assert trans_c is .Some(c) && c.severity == "good"
+
+    let passive_c = find_readability_check(checks, "readability-passive-voice")
+    assert passive_c is .Some(c) && c.severity == "good"
+}
+
+test "run_readability_checks detects German passive voice without false positives on active future or sein-perfect" {
+    let passive_html = """
+<html lang="de">
+<body>
+  <h1>Technischer Bericht</h1>
+  <p>Das Haus wurde im Jahr 1990 gebaut. Die Daten werden täglich automatisch analysiert. Die Seite wird neu aufgebaut. Die Wohnungen werden von der Agentur verkauft. Die Schlüssel werden am Freitag übergeben.</p>
+</body>
+</html>
+"""
+    let passive_doc = parse_document(passive_html, "")
+    let passive_checks = run_readability_checks(passive_doc, default_audit_options())
+
+    let passive_c = find_readability_check(passive_checks, "readability-passive-voice")
+    assert passive_c is .Some(c) && c.severity == "error"
+
+    let trans_c = find_readability_check(passive_checks, "readability-transition-words")
+    assert trans_c is .Some(c) && c.severity == "warning"
+
+    // Active future tense with -t nouns/adverbs ("Projekt", "Stadt", "nicht", "jetzt", "Markt")
+    // and active perfect tense with "sein" ("ist gegangen") must NOT trigger passive voice.
+    let active_html = """
+<html lang="de">
+<body>
+  <h1>Ausblick auf das nächste Jahr</h1>
+  <p>Das Projekt wird bald noch stärker wachsen. Die Stadt wird nicht kleiner, sondern moderner. Der Markt wird jetzt viele neue Ideen sehen. Er ist gestern früh gegangen und hat die Tür geschlossen. Schließlich freuen sich alle über klare Regeln.</p>
+</body>
+</html>
+"""
+    let active_doc = parse_document(active_html, "https://example.com/ausblick")
+    let active_checks = run_readability_checks(active_doc, default_audit_options())
+    let active_passive_c = find_readability_check(active_checks, "readability-passive-voice")
+    assert active_passive_c is .Some(c) && c.severity == "good"
+}
+
+test "run_readability_checks handles German transition phrases, abbreviations, and ordinals" {
+    let html = """
+<html lang="de">
+<body>
+  <h1>Tipps für die Suche</h1>
+  <p>Am 1. Januar startet der neue Kurs im 20. Jahrhundert Stil. Zum Beispiel spart eine Liste ca. 10 Minuten, d.h. deutlich mehr Zeit. Im Gegensatz zu alten Methoden hilft das sofort. Vor allem gilt das z.B. für kleine Teams bzw. Agenturen usw. im Alltag. Das erste Programm endet im Jahr 2024. Danach folgt ein neuer Abschnitt.</p>
+</body>
+</html>
+"""
+    let doc = parse_document(html, "")
+    let checks = run_readability_checks(doc, default_audit_options())
+
+    let score_c = find_readability_check(checks, "readability-score")
+    assert score_c is .Some(c) && c.detail.contains("6 sentences")
+
+    let trans_c = find_readability_check(checks, "readability-transition-words")
+    assert trans_c is .Some(c) && c.severity == "good"
+}
+
+test "run_readability_checks warns on unsupported language instead of falling back to English" {
+    let html = """
+<html lang="fr">
+<body>
+  <h1>Guide rapide</h1>
+  <p>Le renard brun rapide saute par-dessus le chien paresseux. Il regarde la maison avec attention et confiance.</p>
+</body>
+</html>
+"""
+    let doc = parse_document(html, "")
+    let checks = run_readability_checks(doc, default_audit_options())
+
+    let score_c = find_readability_check(checks, "readability-score")
+    assert score_c is .Some(c) && c.severity == "warning" && c.detail.contains("fr")
+
+    let trans_c = find_readability_check(checks, "readability-transition-words")
+    assert trans_c is .None
+}

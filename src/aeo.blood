@@ -61,6 +61,22 @@ priv fn is_question_heading(text: str) -> bool {
             || aeo_starts_with_ascii_ci(b, start, end, "where ")
             || aeo_starts_with_ascii_ci(b, start, end, "who ")
             || aeo_starts_with_ascii_ci(b, start, end, "which ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wie ")
+            || aeo_starts_with_ascii_ci(b, start, end, "was ")
+            || aeo_starts_with_ascii_ci(b, start, end, "warum ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wann ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wo ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wer ")
+            || aeo_starts_with_ascii_ci(b, start, end, "welche ")
+            || aeo_starts_with_ascii_ci(b, start, end, "welcher ")
+            || aeo_starts_with_ascii_ci(b, start, end, "welches ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wieso ")
+            || aeo_starts_with_ascii_ci(b, start, end, "weshalb ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wofür ")
+            || aeo_starts_with_ascii_ci(b, start, end, "womit ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wieviel ")
+            || aeo_starts_with_ascii_ci(b, start, end, "woher ")
+            || aeo_starts_with_ascii_ci(b, start, end, "wohin ")
     } else if c0 == 99 {
         // 'c'
         aeo_starts_with_ascii_ci(b, start, end, "can ")
@@ -81,12 +97,33 @@ priv fn is_question_heading(text: str) -> bool {
     } else if c0 == 105 {
         // 'i'
         aeo_starts_with_ascii_ci(b, start, end, "is ")
+            || aeo_starts_with_ascii_ci(b, start, end, "ist ")
     } else if c0 == 97 {
         // 'a'
         aeo_starts_with_ascii_ci(b, start, end, "are ")
     } else if c0 == 115 {
         // 's'
         aeo_starts_with_ascii_ci(b, start, end, "should ")
+            || aeo_starts_with_ascii_ci(b, start, end, "sind ")
+            || aeo_starts_with_ascii_ci(b, start, end, "sollte ")
+            || aeo_starts_with_ascii_ci(b, start, end, "sollten ")
+    } else if c0 == 107 {
+        // 'k'
+        aeo_starts_with_ascii_ci(b, start, end, "kann ")
+            || aeo_starts_with_ascii_ci(b, start, end, "können ")
+    } else if c0 == 109 {
+        // 'm'
+        aeo_starts_with_ascii_ci(b, start, end, "muss ")
+            || aeo_starts_with_ascii_ci(b, start, end, "müssen ")
+    } else if c0 == 103 {
+        // 'g'
+        aeo_starts_with_ascii_ci(b, start, end, "gibt es ")
+    } else if c0 == 108 {
+        // 'l'
+        aeo_starts_with_ascii_ci(b, start, end, "lohnt sich ")
+    } else if c0 == 102 {
+        // 'f'
+        aeo_starts_with_ascii_ci(b, start, end, "funktioniert ")
     } else if c0 == 113 {
         // 'q'
         aeo_starts_with_ascii_ci(b, start, end, "que ")
@@ -807,7 +844,7 @@ pub fn run_page_aeo_checks_fast(
             Severity.Error,
             "Missing <html lang> attribute",
             "The <html> tag does not declare a lang attribute.",
-            "Add lang=\"en\" or lang=\"es\" (or regional code like es-MX) to the <html> element.",
+            "Add lang=\"en\", lang=\"es\", or lang=\"de\" (or regional code like es-MX or de-DE) to the <html> element.",
         ))
     }
 

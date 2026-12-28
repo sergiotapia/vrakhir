@@ -414,3 +414,33 @@ test "evaluate_llms_links_health reports healthy, redirecting, and broken llms.t
     assert unreachable.severity == "error"
     assert unreachable.detail.contains("unreachable")
 }
+
+test "run_page_aeo_checks supports German question headings on both standard and fast paths" {
+    let html = """
+<html lang="de-DE">
+<body>
+  <h1>Preisübersicht für Wohnungen</h1>
+  <h2>Wie berechnet man den Preis</h2>
+  <p>Für die Berechnung brauchst du drei Angaben: die Größe der Wohnung, den Zustand der Böden und die Entfernung zum Stadtzentrum. Mit diesen Daten erhältst du einen ersten Preis innerhalb weniger Minuten und kannst Angebote sicher vergleichen.</p>
+  <h2>Können Mieter die Kosten prüfen</h2>
+  <p>Ein gutes Angebot nennt den Endpreis ohne versteckte Kosten und erklärt jede Position klar und nachvollziehbar. Vergleiche deshalb immer den Gesamtpreis statt nur den niedrigsten Einzelwert aus der Übersichtstabelle.</p>
+</body>
+</html>
+"""
+    let doc = parse_document(html, "https://example.com/preise")
+    let checks = run_page_aeo_checks(doc)
+    let da = find_aeo_check(checks, "aeo-direct-answers")
+    assert da is .Some(c) && c.severity == "good" && c.detail.contains("2 question-shaped heading(s)")
+
+    let fast = parse_document_for_audit_summary(html, "https://example.com/preise", false, false, false)
+    let fast_checks = run_page_aeo_checks_fast(
+        fast.doc,
+        true,
+        fast.heading_count,
+        fast.h1_count,
+        fast.question_headings,
+        !fast.skipped_heading_desc.is_empty(),
+    )
+    let fast_da = find_aeo_check(fast_checks, "aeo-direct-answers")
+    assert fast_da is .Some(c) && c.severity == "good" && c.detail.contains("2 question-shaped heading(s)")
+}

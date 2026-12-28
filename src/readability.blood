@@ -1,5 +1,13 @@
 namespace vrakhir
 
+@derive(Copy, Eq)
+priv enum RdLang {
+    En,
+    Es,
+    De,
+    Other,
+}
+
 @derive(Copy)
 priv struct RdWordSpan {
     start: u64,
@@ -37,21 +45,55 @@ priv fn rd_bytes_ends_with(a: [u8], suf: [u8]) -> bool {
     true
 }
 
-priv fn rd_starts_with_lang_tag(s: str, c0: u8, c1: u8) -> bool {
+// Primary BCP-47 language subtag ("de" from "de-DE", "fr" from "fr-FR"),
+// ASCII-lowercased, or "" when the value does not start with at least 2 ASCII letters.
+// Zero-allocation fast path for en/es/de/auto.
+priv fn rd_primary_lang_code(s: str) -> str {
     let b: [u8] = s
     let n = b.len()
     let start: u64 = 0
     while start < n && is_ascii_space(b[start]) {
         start += 1
     }
-    if n - start < 2 {
-        return false
+    let end = start
+    while end < n {
+        let c = b[end]
+        if (c >= 97 && c <= 122) || (c >= 65 && c <= 90) {
+            end += 1
+        } else {
+            break
+        }
     }
-    let b0 = b[start]
-    let b1 = b[start + 1]
-    let l0 = if b0 >= 65 && b0 <= 90 { b0 + 32 } else { b0 }
-    let l1 = if b1 >= 65 && b1 <= 90 { b1 + 32 } else { b1 }
-    l0 == c0 && l1 == c1
+    let len = end - start
+    if len < 2 {
+        return ""
+    }
+    if len == 2 {
+        let b0 = b[start] | 32
+        let b1 = b[start + 1] | 32
+        if b0 == 101 && b1 == 110 {
+            return "en"
+        }
+        if b0 == 101 && b1 == 115 {
+            return "es"
+        }
+        if b0 == 100 && b1 == 101 {
+            return "de"
+        }
+    } else if len == 4 {
+        if (b[start] | 32) == 97
+            && (b[start + 1] | 32) == 117
+            && (b[start + 2] | 32) == 116
+            && (b[start + 3] | 32) == 111
+        {
+            return "auto"
+        }
+    }
+    let buf = std.bytes.Bytes.with_capacity(len)
+    for i in start..end {
+        buf.push_byte(b[i] | 32)
+    }
+    std.text.from_utf8_lossy(buf.view_of())
 }
 
 priv fn push_utf8_cp(mut out: std.bytes.Bytes, cp: u32) {
@@ -440,35 +482,39 @@ priv fn is_common_abbrev_range(text: str, from: u64, to: u64, mut scratch: std.b
     }
     let c0 = lb[0]
     if c0 == 97 {
-        rd_bytes_eq(lb, "av") || rd_bytes_eq(lb, "art") || rd_bytes_eq(lb, "arq") || rd_bytes_eq(lb, "aprox")
+        rd_bytes_eq(lb, "av") || rd_bytes_eq(lb, "art") || rd_bytes_eq(lb, "arq") || rd_bytes_eq(lb, "aprox") || rd_bytes_eq(lb, "abs")
     } else if c0 == 98 {
-        rd_bytes_eq(lb, "bs")
+        rd_bytes_eq(lb, "bs") || rd_bytes_eq(lb, "bzw")
     } else if c0 == 99 {
-        rd_bytes_eq(lb, "cap")
+        rd_bytes_eq(lb, "cap") || rd_bytes_eq(lb, "ca")
     } else if c0 == 100 {
         rd_bytes_eq(lb, "dr") || rd_bytes_eq(lb, "depto") || rd_bytes_eq(lb, "dorm")
     } else if c0 == 101 {
-        rd_bytes_eq(lb, "etc") || rd_bytes_eq(lb, "eg") || rd_bytes_eq(lb, "ej")
+        rd_bytes_eq(lb, "etc") || rd_bytes_eq(lb, "eg") || rd_bytes_eq(lb, "ej") || rd_bytes_eq(lb, "evtl") || rd_bytes_eq(lb, "exkl")
     } else if c0 == 102 {
         rd_bytes_eq(lb, "fig")
+    } else if c0 == 103 {
+        rd_bytes_eq(lb, "ggf")
     } else if c0 == 105 {
-        rd_bytes_eq(lb, "ie") || rd_bytes_eq(lb, "inc") || rd_bytes_eq(lb, "ing")
+        rd_bytes_eq(lb, "ie") || rd_bytes_eq(lb, "inc") || rd_bytes_eq(lb, "ing") || rd_bytes_eq(lb, "inkl")
     } else if c0 == 107 {
         rd_bytes_eq(lb, "km")
     } else if c0 == 108 {
         rd_bytes_eq(lb, "ltd") || rd_bytes_eq(lb, "lic")
     } else if c0 == 109 {
-        rd_bytes_eq(lb, "mr") || rd_bytes_eq(lb, "mrs") || rd_bytes_eq(lb, "ms")
+        rd_bytes_eq(lb, "mr") || rd_bytes_eq(lb, "mrs") || rd_bytes_eq(lb, "ms") || rd_bytes_eq(lb, "mio") || rd_bytes_eq(lb, "mrd")
     } else if c0 == 110 {
-        rd_bytes_eq(lb, "no") || rd_bytes_eq(lb, "nro") || rd_bytes_eq(lb, "num") || rd_bytes_eq(lb, "núm")
+        rd_bytes_eq(lb, "no") || rd_bytes_eq(lb, "nro") || rd_bytes_eq(lb, "num") || rd_bytes_eq(lb, "núm") || rd_bytes_eq(lb, "nr")
     } else if c0 == 112 {
         rd_bytes_eq(lb, "prof") || rd_bytes_eq(lb, "pág") || rd_bytes_eq(lb, "pag")
     } else if c0 == 115 {
-        rd_bytes_eq(lb, "sr") || rd_bytes_eq(lb, "sra") || rd_bytes_eq(lb, "srta") || rd_bytes_eq(lb, "st")
+        rd_bytes_eq(lb, "sr") || rd_bytes_eq(lb, "sra") || rd_bytes_eq(lb, "srta") || rd_bytes_eq(lb, "st") || rd_bytes_eq(lb, "str")
     } else if c0 == 116 {
         rd_bytes_eq(lb, "tel")
+    } else if c0 == 117 {
+        rd_bytes_eq(lb, "usw")
     } else if c0 == 118 {
-        rd_bytes_eq(lb, "vs") || rd_bytes_eq(lb, "vol")
+        rd_bytes_eq(lb, "vs") || rd_bytes_eq(lb, "vol") || rd_bytes_eq(lb, "vgl")
     } else {
         false
     }
@@ -491,7 +537,14 @@ priv fn is_lowercase_start_bytes(tb: [u8], pos: u64) -> bool {
     false
 }
 
-priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_score: u64, mut en_score: u64) {
+priv fn detect_lang_word_score(
+    buf: std.bytes.Bytes,
+    has_letter: bool,
+    mut es_score: u64,
+    mut en_score: u64,
+    mut de_score: u64,
+    mut de_word_hits: u64,
+) {
     if !has_letter || buf.is_empty() {
         return
     }
@@ -514,6 +567,17 @@ priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_sc
     if c0 == 101 {
         if rd_bytes_eq(w, "el") || rd_bytes_eq(w, "entre") || rd_bytes_eq(w, "está") {
             es_score += 1
+        } else if rd_bytes_eq(w, "ein")
+            || rd_bytes_eq(w, "eine")
+            || rd_bytes_eq(w, "einer")
+            || rd_bytes_eq(w, "eines")
+            || rd_bytes_eq(w, "einem")
+            || rd_bytes_eq(w, "einen")
+            || rd_bytes_eq(w, "er")
+            || rd_bytes_eq(w, "es")
+        {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 108 {
         if rd_bytes_eq(w, "la") || rd_bytes_eq(w, "los") || rd_bytes_eq(w, "las") {
@@ -522,6 +586,17 @@ priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_sc
     } else if c0 == 100 {
         if rd_bytes_eq(w, "de") || rd_bytes_eq(w, "del") {
             es_score += 1
+        } else if rd_bytes_eq(w, "der")
+            || rd_bytes_eq(w, "das")
+            || rd_bytes_eq(w, "die")
+            || rd_bytes_eq(w, "den")
+            || rd_bytes_eq(w, "dem")
+            || rd_bytes_eq(w, "des")
+            || rd_bytes_eq(w, "du")
+            || rd_bytes_eq(w, "durch")
+        {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 113 {
         if rd_bytes_eq(w, "que") {
@@ -538,10 +613,16 @@ priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_sc
     } else if c0 == 117 {
         if rd_bytes_eq(w, "una") {
             es_score += 1
+        } else if rd_bytes_eq(w, "und") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 109 {
         if rd_bytes_eq(w, "más") {
             es_score += 1
+        } else if rd_bytes_eq(w, "mit") || rd_bytes_eq(w, "man") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 116 {
         if rd_bytes_eq(w, "también") {
@@ -552,26 +633,57 @@ priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_sc
     } else if c0 == 115 {
         if rd_bytes_eq(w, "sobre") || rd_bytes_eq(w, "son") {
             es_score += 1
+        } else if rd_bytes_eq(w, "sich") || rd_bytes_eq(w, "sind") || rd_bytes_eq(w, "sie") || rd_bytes_eq(w, "schon") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 97 {
         if rd_bytes_eq(w, "and") || rd_bytes_eq(w, "are") {
             en_score += 1
+        } else if rd_bytes_eq(w, "auch")
+            || rd_bytes_eq(w, "als")
+            || rd_bytes_eq(w, "aber")
+            || rd_bytes_eq(w, "auf")
+            || rd_bytes_eq(w, "aus")
+        {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 111 {
         if rd_bytes_eq(w, "of") {
             en_score += 1
+        } else if rd_bytes_eq(w, "oder") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 105 {
-        if rd_bytes_eq(w, "in") || rd_bytes_eq(w, "is") {
+        if rd_bytes_eq(w, "ist") || rd_bytes_eq(w, "ich") || rd_bytes_eq(w, "ihr") {
+            de_score += 1
+            de_word_hits += 1
+        } else if rd_bytes_eq(w, "in") || rd_bytes_eq(w, "is") {
             en_score += 1
         }
     } else if c0 == 102 {
         if rd_bytes_eq(w, "for") || rd_bytes_eq(w, "from") {
             en_score += 1
+        } else if rd_bytes_eq(w, "für") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 119 {
         if rd_bytes_eq(w, "with") || rd_bytes_eq(w, "which") {
             en_score += 1
+        } else if rd_bytes_eq(w, "wird")
+            || rd_bytes_eq(w, "werden")
+            || rd_bytes_eq(w, "wurde")
+            || rd_bytes_eq(w, "wurden")
+            || rd_bytes_eq(w, "wir")
+            || rd_bytes_eq(w, "war")
+            || rd_bytes_eq(w, "wie")
+            || rd_bytes_eq(w, "wenn")
+        {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 121 {
         if rd_bytes_eq(w, "your") {
@@ -580,27 +692,55 @@ priv fn detect_lang_word_score(buf: std.bytes.Bytes, has_letter: bool, mut es_sc
     } else if c0 == 104 {
         if rd_bytes_eq(w, "have") {
             en_score += 1
+        } else if rd_bytes_eq(w, "hat") || rd_bytes_eq(w, "haben") {
+            de_score += 1
+            de_word_hits += 1
         }
     } else if c0 == 110 {
         if rd_bytes_eq(w, "not") {
             en_score += 1
+        } else if rd_bytes_eq(w, "nicht") || rd_bytes_eq(w, "noch") || rd_bytes_eq(w, "nach") || rd_bytes_eq(w, "nur") {
+            de_score += 1
+            de_word_hits += 1
+        }
+    } else if c0 == 118 {
+        if rd_bytes_eq(w, "von") {
+            de_score += 1
+            de_word_hits += 1
+        }
+    } else if c0 == 122 {
+        if rd_bytes_eq(w, "zu") || rd_bytes_eq(w, "zum") || rd_bytes_eq(w, "zur") {
+            de_score += 1
+            de_word_hits += 1
+        }
+    } else if c0 == 98 {
+        if rd_bytes_eq(w, "bei") {
+            de_score += 1
+            de_word_hits += 1
+        }
+    } else if c0 == 195 {
+        if rd_bytes_eq(w, "über") {
+            de_score += 1
+            de_word_hits += 1
         }
     }
 }
 
 pub fn detect_language(doc: HtmlDocument, opts: AuditOptions) -> str {
-    if rd_starts_with_lang_tag(opts.lang, 101, 115) {
-        return "es"
+    let opt_code = rd_primary_lang_code(opts.lang)
+    if opt_code == "en" || opt_code == "es" || opt_code == "de" {
+        return opt_code
     }
-    if rd_starts_with_lang_tag(opts.lang, 101, 110) {
-        return "en"
+    if !opt_code.is_empty() && opt_code != "auto" {
+        return opt_code
     }
 
-    if rd_starts_with_lang_tag(doc.lang, 101, 115) {
-        return "es"
+    let doc_code = rd_primary_lang_code(doc.lang)
+    if doc_code == "en" || doc_code == "es" || doc_code == "de" {
+        return doc_code
     }
-    if rd_starts_with_lang_tag(doc.lang, 101, 110) {
-        return "en"
+    if !doc_code.is_empty() {
+        return doc_code
     }
 
     let sample = if !doc.body_text.is_empty() {
@@ -613,6 +753,8 @@ pub fn detect_language(doc: HtmlDocument, opts: AuditOptions) -> str {
 
     let es_score: u64 = 0
     let en_score: u64 = 0
+    let de_score: u64 = 0
+    let de_word_hits: u64 = 0
     let buf = std.bytes.Bytes.with_capacity(32)
     let has_letter = false
     let i: u64 = 0
@@ -630,7 +772,7 @@ pub fn detect_language(doc: HtmlDocument, opts: AuditOptions) -> str {
             } else if (b == 39 || b == 45) && !buf.is_empty() {
                 buf.push_byte(b)
             } else if !buf.is_empty() {
-                detect_lang_word_score(buf, has_letter, mut es_score, mut en_score)
+                detect_lang_word_score(buf, has_letter, mut es_score, mut en_score, mut de_score, mut de_word_hits)
                 buf.clear()
                 has_letter = false
             }
@@ -642,13 +784,20 @@ pub fn detect_language(doc: HtmlDocument, opts: AuditOptions) -> str {
                 es_score += 2
             }
             let lc = lower_codepoint(c)
+            if lc == 223 {
+                // ß is uniquely German
+                de_score += 2
+            } else if lc == 228 || lc == 246 || lc == 252 {
+                // ä, ö, ü also occur in Swedish/Turkish: weak evidence only
+                de_score += 1
+            }
             if is_letter_cp(lc) {
                 push_utf8_cp(mut buf, lc)
                 has_letter = true
             } else if is_digit_cp(lc) {
                 push_utf8_cp(mut buf, lc)
             } else if !buf.is_empty() {
-                detect_lang_word_score(buf, has_letter, mut es_score, mut en_score)
+                detect_lang_word_score(buf, has_letter, mut es_score, mut en_score, mut de_score, mut de_word_hits)
                 buf.clear()
                 has_letter = false
             }
@@ -656,10 +805,14 @@ pub fn detect_language(doc: HtmlDocument, opts: AuditOptions) -> str {
         }
     }
     if !buf.is_empty() && has_letter {
-        detect_lang_word_score(buf, has_letter, mut es_score, mut en_score)
+        detect_lang_word_score(buf, has_letter, mut es_score, mut en_score, mut de_score, mut de_word_hits)
     }
 
-    if es_score > en_score {
+    // Require counted German lexical evidence so umlauts alone (Swedish/Turkish)
+    // or a single look-alike word ("war", "hat") do not misclassify a page.
+    if de_word_hits >= 2 && de_score >= 3 && de_score > es_score && de_score > en_score {
+        "de"
+    } else if es_score > en_score {
         "es"
     } else {
         "en"
@@ -738,7 +891,7 @@ priv fn is_es_vowel(c: u32) -> bool {
     is_es_strong_vowel(c) || is_es_weak_vowel(c)
 }
 
-priv fn rd_count_syllables_es_bytes_buf(wb: [u8], mut cps: Vec<u32>) -> u64 {
+priv fn rd_word_codepoints(wb: [u8], mut cps: Vec<u32>) {
     cps.clear()
     let wn = wb.len()
     let pos: u64 = 0
@@ -766,6 +919,10 @@ priv fn rd_count_syllables_es_bytes_buf(wb: [u8], mut cps: Vec<u32>) -> u64 {
             pos += 1
         }
     }
+}
+
+priv fn rd_count_syllables_es_bytes_buf(wb: [u8], mut cps: Vec<u32>) -> u64 {
+    rd_word_codepoints(wb, mut cps)
     let n = cps.len()
     if n == 0 {
         return 0
@@ -815,6 +972,138 @@ priv fn count_syllables_es(word: str) -> u64 {
     let cps: Vec<u32> = Vec.with_capacity(16)
     let wb: [u8] = word
     rd_count_syllables_es_bytes_buf(wb, mut cps)
+}
+
+priv fn is_de_vowel(c: u32) -> bool {
+    // a, e, i, o, u, y, ä, ö, ü
+    c == 97 || c == 101 || c == 105 || c == 111 || c == 117 || c == 121 || c == 228 || c == 246 || c == 252
+}
+
+priv fn is_de_diphthong_or_long_pair(prev: u32, cur: u32) -> bool {
+    // Diphthongs: ei, ai, ey, ay, oi, au, eu, äu, ie
+    // Doubled long vowels: aa, ee, oo
+    (prev == 101 && cur == 105)
+        || (prev == 97 && cur == 105)
+        || (prev == 101 && cur == 121)
+        || (prev == 97 && cur == 121)
+        || (prev == 111 && cur == 105)
+        || (prev == 97 && cur == 117)
+        || (prev == 101 && cur == 117)
+        || (prev == 228 && cur == 117)
+        || (prev == 105 && cur == 101)
+        || (prev == 97 && cur == 97)
+        || (prev == 101 && cur == 101)
+        || (prev == 111 && cur == 111)
+}
+
+@overflow(wrap)
+priv fn rd_count_syllables_de_bytes(wb: [u8]) -> u64 {
+    let wn = wb.len()
+    let pos: u64 = 0
+    let letter_count: u64 = 0
+    let count: u64 = 0
+    let open_vowel: u32 = 0
+    let prev_q = false
+    let pending_qu = false
+    while pos < wn {
+        let b = wb[pos]
+        let lc: u32 = 0
+        if b < 128 {
+            if b >= 97 && b <= 122 {
+                lc = b.to_u32()
+            } else if b >= 65 && b <= 90 {
+                lc = (b + 32).to_u32()
+            }
+            pos += 1
+        } else if b >= 192 && b < 224 && pos + 1 < wn {
+            let cp = (((b & 31).to_u32()) << 6) | ((wb[pos + 1] & 63).to_u32())
+            let low = lower_codepoint(cp)
+            if is_letter_cp(low) {
+                lc = low
+            }
+            pos += 2
+        } else if b >= 224 && b < 240 && pos + 2 < wn {
+            pos += 3
+        } else if b >= 240 && pos + 3 < wn {
+            pos += 4
+        } else {
+            pos += 1
+        }
+        if lc == 0 {
+            continue
+        }
+        letter_count += 1
+        if pending_qu {
+            pending_qu = false
+            if is_de_vowel(lc) {
+                // 'u' in "qu" + vowel was consonant /v/; count current vowel as new nucleus
+                count += 1
+                open_vowel = lc
+                prev_q = false
+                continue
+            } else {
+                // 'u' after 'q' was NOT followed by a vowel; count that 'u' now
+                count += 1
+                open_vowel = 0
+            }
+        }
+        if prev_q && lc == 117 {
+            pending_qu = true
+            prev_q = false
+            open_vowel = 0
+            continue
+        }
+        prev_q = lc == 113
+        if is_de_vowel(lc) {
+            if open_vowel != 0 && is_de_diphthong_or_long_pair(open_vowel, lc) {
+                open_vowel = 0
+            } else {
+                count += 1
+                open_vowel = lc
+            }
+        } else {
+            open_vowel = 0
+        }
+    }
+    if pending_qu {
+        count += 1
+    }
+    if letter_count == 0 {
+        0
+    } else if count == 0 {
+        1
+    } else {
+        count
+    }
+}
+
+priv fn count_syllables_de(word: str) -> u64 {
+    let wb: [u8] = word
+    rd_count_syllables_de_bytes(wb)
+}
+
+@overflow(wrap)
+priv fn is_de_ordinal_before_dot(tb: [u8], wstart: u64, dot_pos: u64, n: u64) -> bool {
+    if dot_pos <= wstart || dot_pos - wstart > 2 {
+        return false
+    }
+    for j in wstart..dot_pos {
+        if tb[j] < 48 || tb[j] > 57 {
+            return false
+        }
+    }
+    if dot_pos + 1 >= n || !is_ascii_space(tb[dot_pos + 1]) {
+        return false
+    }
+    let next_ns = dot_pos + 1
+    while next_ns < n && is_ascii_space(tb[next_ns]) {
+        next_ns += 1
+    }
+    if next_ns >= n {
+        return false
+    }
+    let nb = tb[next_ns]
+    (nb >= 65 && nb <= 90) || (nb >= 97 && nb <= 122) || nb >= 128
 }
 
 priv fn has_any_word_range(text: str, from: u64, to: u64) -> bool {
@@ -1325,9 +1614,200 @@ priv fn rd_has_es_transition_phrase(arena: [u8], spans: Vec<RdWordSpan>) -> bool
 }
 
 @overflow(wrap)
-priv fn rd_sentence_has_transition(arena: [u8], spans: Vec<RdWordSpan>, lang_is_es: bool) -> bool {
+priv fn rd_is_de_transition_word(w: [u8]) -> bool {
+    let n = w.len()
+    if n < 2 || n > 16 {
+        return false
+    }
+    let c0 = w[0]
+    if c0 == 97 {
+        rd_bytes_eq(w, "aber")
+            || rd_bytes_eq(w, "also")
+            || rd_bytes_eq(w, "außerdem")
+            || rd_bytes_eq(w, "allerdings")
+            || rd_bytes_eq(w, "anschließend")
+            || rd_bytes_eq(w, "andererseits")
+    } else if c0 == 98 {
+        rd_bytes_eq(w, "bevor") || rd_bytes_eq(w, "beispielsweise")
+    } else if c0 == 100 {
+        rd_bytes_eq(w, "da")
+            || rd_bytes_eq(w, "dann")
+            || rd_bytes_eq(w, "denn")
+            || rd_bytes_eq(w, "doch")
+            || rd_bytes_eq(w, "daher")
+            || rd_bytes_eq(w, "damit")
+            || rd_bytes_eq(w, "darum")
+            || rd_bytes_eq(w, "danach")
+            || rd_bytes_eq(w, "dennoch")
+            || rd_bytes_eq(w, "deshalb")
+            || rd_bytes_eq(w, "deswegen")
+            || rd_bytes_eq(w, "drittens")
+            || rd_bytes_eq(w, "daraufhin")
+    } else if c0 == 101 {
+        rd_bytes_eq(w, "endlich") || rd_bytes_eq(w, "erstens") || rd_bytes_eq(w, "einerseits")
+    } else if c0 == 102 {
+        rd_bytes_eq(w, "ferner") || rd_bytes_eq(w, "folglich")
+    } else if c0 == 104 {
+        rd_bytes_eq(w, "hingegen")
+    } else if c0 == 105 {
+        rd_bytes_eq(w, "indem")
+            || rd_bytes_eq(w, "inzwischen")
+            || rd_bytes_eq(w, "insbesondere")
+            || rd_bytes_eq(w, "infolgedessen")
+    } else if c0 == 106 {
+        rd_bytes_eq(w, "jedoch")
+    } else if c0 == 110 {
+        rd_bytes_eq(w, "nachdem") || rd_bytes_eq(w, "nämlich")
+    } else if c0 == 111 {
+        rd_bytes_eq(w, "obwohl")
+    } else if c0 == 115 {
+        rd_bytes_eq(w, "somit")
+            || rd_bytes_eq(w, "sonst")
+            || rd_bytes_eq(w, "sowie")
+            || rd_bytes_eq(w, "sodass")
+            || rd_bytes_eq(w, "sondern")
+            || rd_bytes_eq(w, "seitdem")
+            || rd_bytes_eq(w, "schließlich")
+    } else if c0 == 116 {
+        rd_bytes_eq(w, "trotzdem")
+    } else if c0 == 117 {
+        rd_bytes_eq(w, "unterdessen")
+    } else if c0 == 119 {
+        rd_bytes_eq(w, "weil")
+            || rd_bytes_eq(w, "wenn")
+            || rd_bytes_eq(w, "während")
+            || rd_bytes_eq(w, "weshalb")
+            || rd_bytes_eq(w, "weiterhin")
+    } else if c0 == 122 {
+        rd_bytes_eq(w, "zwar")
+            || rd_bytes_eq(w, "zudem")
+            || rd_bytes_eq(w, "zuerst")
+            || rd_bytes_eq(w, "zunächst")
+            || rd_bytes_eq(w, "zweitens")
+    } else if c0 == 195 {
+        rd_bytes_eq(w, "übrigens")
+    } else {
+        false
+    }
+}
+
+@overflow(wrap)
+priv fn rd_has_de_transition_phrase(arena: [u8], spans: Vec<RdWordSpan>) -> bool {
     let n = spans.len()
-    if lang_is_es {
+    if n < 2 {
+        return false
+    }
+    for i in 0..(n - 1) {
+        let s0 = spans[i]
+        let len0 = s0.len
+        if len0 < 2 || len0 > 8 {
+            continue
+        }
+        let c0 = arena[s0.start]
+        if c0 == 122 && len0 == 3 {
+            let w0 = arena[s0.start..(s0.start + len0)]
+            if rd_bytes_eq(w0, "zum") {
+                let s1 = spans[i + 1]
+                let w1 = arena[s1.start..(s1.start + s1.len)]
+                if rd_bytes_eq(w1, "beispiel") || rd_bytes_eq(w1, "schluss") {
+                    return true
+                }
+            }
+        } else if c0 == 100 {
+            let w0 = arena[s0.start..(s0.start + len0)]
+            let s1 = spans[i + 1]
+            let w1 = arena[s1.start..(s1.start + s1.len)]
+            if rd_bytes_eq(w0, "darüber") && rd_bytes_eq(w1, "hinaus") {
+                return true
+            } else if rd_bytes_eq(w0, "das") && rd_bytes_eq(w1, "heißt") {
+                return true
+            }
+        } else if c0 == 97 && len0 == 3 {
+            let w0 = arena[s0.start..(s0.start + len0)]
+            let s1 = spans[i + 1]
+            let w1 = arena[s1.start..(s1.start + s1.len)]
+            if rd_bytes_eq(w0, "aus") {
+                if i + 2 < n && rd_bytes_eq(w1, "diesem") {
+                    let s2 = spans[i + 2]
+                    if rd_bytes_eq(arena[s2.start..(s2.start + s2.len)], "grund") {
+                        return true
+                    }
+                }
+            } else if rd_bytes_eq(w0, "auf") {
+                if i + 2 < n && rd_bytes_eq(w1, "jeden") {
+                    let s2 = spans[i + 2]
+                    if rd_bytes_eq(arena[s2.start..(s2.start + s2.len)], "fall") {
+                        return true
+                    }
+                }
+                if i + 3 < n && rd_bytes_eq(w1, "der") {
+                    let s2 = spans[i + 2]
+                    let s3 = spans[i + 3]
+                    if rd_bytes_eq(arena[s2.start..(s2.start + s2.len)], "anderen")
+                        && rd_bytes_eq(arena[s3.start..(s3.start + s3.len)], "seite")
+                    {
+                        return true
+                    }
+                }
+            }
+        } else if c0 == 105 && len0 == 2 {
+            let b1 = arena[s0.start + 1]
+            let s1 = spans[i + 1]
+            let w1 = arena[s1.start..(s1.start + s1.len)]
+            if b1 == 109 {
+                // "im"
+                if rd_bytes_eq(w1, "gegensatz") || rd_bytes_eq(w1, "vergleich") {
+                    return true
+                }
+            } else if b1 == 110 {
+                // "in"
+                if i + 2 < n {
+                    let s2 = spans[i + 2]
+                    let w2 = arena[s2.start..(s2.start + s2.len)]
+                    if (rd_bytes_eq(w1, "der") && rd_bytes_eq(w2, "regel"))
+                        || (rd_bytes_eq(w1, "diesem") && rd_bytes_eq(w2, "fall"))
+                    {
+                        return true
+                    }
+                }
+            }
+        } else if c0 == 117 && len0 == 5 {
+            if rd_bytes_eq(arena[s0.start..(s0.start + len0)], "unter") {
+                let s1 = spans[i + 1]
+                if rd_bytes_eq(arena[s1.start..(s1.start + s1.len)], "anderem") {
+                    return true
+                }
+            }
+        } else if c0 == 110 && len0 == 5 {
+            if rd_bytes_eq(arena[s0.start..(s0.start + len0)], "nicht") {
+                let s1 = spans[i + 1]
+                if rd_bytes_eq(arena[s1.start..(s1.start + s1.len)], "nur") {
+                    return true
+                }
+            }
+        } else if c0 == 118 && len0 == 3 {
+            if rd_bytes_eq(arena[s0.start..(s0.start + len0)], "vor") {
+                let s1 = spans[i + 1]
+                if rd_bytes_eq(arena[s1.start..(s1.start + s1.len)], "allem") {
+                    return true
+                }
+            }
+        } else if c0 == 115 && len0 == 2 {
+            if rd_bytes_eq(arena[s0.start..(s0.start + len0)], "so") {
+                let s1 = spans[i + 1]
+                if rd_bytes_eq(arena[s1.start..(s1.start + s1.len)], "dass") {
+                    return true
+                }
+            }
+        }
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn rd_sentence_has_transition(arena: [u8], spans: Vec<RdWordSpan>, lang: RdLang) -> bool {
+    let n = spans.len()
+    if lang == RdLang.Es {
         for i in 0..n {
             let sp = spans[i]
             if sp.len >= 2 && sp.len <= 16 && rd_is_es_transition_word(arena[sp.start..(sp.start + sp.len)]) {
@@ -1335,6 +1815,14 @@ priv fn rd_sentence_has_transition(arena: [u8], spans: Vec<RdWordSpan>, lang_is_
             }
         }
         rd_has_es_transition_phrase(arena, spans)
+    } else if lang == RdLang.De {
+        for i in 0..n {
+            let sp = spans[i]
+            if sp.len >= 2 && sp.len <= 16 && rd_is_de_transition_word(arena[sp.start..(sp.start + sp.len)]) {
+                return true
+            }
+        }
+        rd_has_de_transition_phrase(arena, spans)
     } else {
         for i in 0..n {
             let sp = spans[i]
@@ -1693,12 +2181,195 @@ priv fn rd_is_es_se_passive_verb(w: [u8]) -> bool {
 }
 
 @overflow(wrap)
-priv fn rd_sentence_is_passive(arena: [u8], spans: Vec<RdWordSpan>, lang_is_es: bool) -> bool {
+priv fn rd_bytes_starts_with(a: [u8], pre: [u8]) -> bool {
+    let n = a.len()
+    let m = pre.len()
+    if n < m {
+        return false
+    }
+    for i in 0..m {
+        if a[i] != pre[i] {
+            return false
+        }
+    }
+    true
+}
+
+@overflow(wrap)
+priv fn rd_is_de_werden_aux(w: [u8]) -> bool {
+    let n = w.len()
+    if n < 4 || n > 8 || w[0] != 119 {
+        return false
+    }
+    rd_bytes_eq(w, "wird")
+        || rd_bytes_eq(w, "werden")
+        || rd_bytes_eq(w, "wurde")
+        || rd_bytes_eq(w, "wurden")
+        || rd_bytes_eq(w, "worden")
+        || rd_bytes_eq(w, "würde")
+        || rd_bytes_eq(w, "würden")
+        || rd_bytes_eq(w, "werde")
+        || rd_bytes_eq(w, "wirst")
+        || rd_bytes_eq(w, "werdet")
+        || rd_bytes_eq(w, "wurdest")
+        || rd_bytes_eq(w, "wurdet")
+}
+
+@overflow(wrap)
+priv fn rd_is_de_separable_ge_participle(w: [u8]) -> bool {
+    let n = w.len()
+    if n < 7 {
+        return false
+    }
+    // Check common separable verb prefixes followed immediately by "ge"
+    let ge_off: u64 = if rd_bytes_starts_with(w, "abge")
+        || rd_bytes_starts_with(w, "ange")
+        || rd_bytes_starts_with(w, "umge")
+        || rd_bytes_starts_with(w, "zuge")
+    {
+        2
+    } else if rd_bytes_starts_with(w, "aufge")
+        || rd_bytes_starts_with(w, "ausge")
+        || rd_bytes_starts_with(w, "beige")
+        || rd_bytes_starts_with(w, "darge")
+        || rd_bytes_starts_with(w, "einge")
+        || rd_bytes_starts_with(w, "herge")
+        || rd_bytes_starts_with(w, "hinge")
+        || rd_bytes_starts_with(w, "losge")
+        || rd_bytes_starts_with(w, "mitge")
+        || rd_bytes_starts_with(w, "vorge")
+        || rd_bytes_starts_with(w, "wegge")
+    {
+        3
+    } else if rd_bytes_starts_with(w, "festge")
+        || rd_bytes_starts_with(w, "fortge")
+        || rd_bytes_starts_with(w, "freige")
+        || rd_bytes_starts_with(w, "nachge")
+    {
+        4
+    } else if rd_bytes_starts_with(w, "durchge") {
+        5
+    } else if rd_bytes_starts_with(w, "bereitge") || rd_bytes_starts_with(w, "weiterge") {
+        6
+    } else if rd_bytes_starts_with(w, "zurückge") {
+        7
+    } else {
+        0
+    }
+    ge_off > 0 && n >= ge_off + 4
+}
+
+@overflow(wrap)
+priv fn rd_is_de_participle(w: [u8]) -> bool {
+    let n = w.len()
+    if n < 5 {
+        return false
+    }
+    let ends_t = w[n - 1] == 116
+    let ends_en = w[n - 2] == 101 && w[n - 1] == 110
+    if !ends_t && !ends_en {
+        return false
+    }
+
+    // 1. -iert verbs (analysiert, optimiert, installiert, aktualisiert, etc.)
+    if ends_t && n >= 6 && rd_bytes_ends_with(w, "iert") {
+        return true
+    }
+
+    // 2. ge- prefix + -t / -en (excluding common non-participle nouns/verbs/adverbs)
+    if w[0] == 103 && w[1] == 101 {
+        if rd_bytes_eq(w, "gebiet")
+            || rd_bytes_eq(w, "gebet")
+            || rd_bytes_eq(w, "gerät")
+            || rd_bytes_eq(w, "gesicht")
+            || rd_bytes_eq(w, "gewicht")
+            || rd_bytes_eq(w, "gedicht")
+            || rd_bytes_eq(w, "gericht")
+            || rd_bytes_eq(w, "geschäft")
+            || rd_bytes_eq(w, "gesamt")
+            || rd_bytes_eq(w, "gegen")
+            || rd_bytes_eq(w, "gehen")
+            || rd_bytes_eq(w, "geben")
+            || rd_bytes_eq(w, "gelten")
+            || rd_bytes_eq(w, "gewinnen")
+            || rd_bytes_eq(w, "gehören")
+            || rd_bytes_eq(w, "gelingen")
+        {
+            return false
+        }
+        return true
+    }
+
+    // 3. Separable verb participles with -ge- infix (aufgebaut, eingesetzt, durchgeführt, etc.)
+    if rd_is_de_separable_ge_participle(w) {
+        return true
+    }
+
+    // 4. Inseparable prefix + -t (verkauft, erstellt, veröffentlicht, beachten -> beachtet, etc.)
+    if ends_t && n >= 6 {
+        let has_insep = rd_bytes_starts_with(w, "be")
+            || rd_bytes_starts_with(w, "ver")
+            || rd_bytes_starts_with(w, "er")
+            || rd_bytes_starts_with(w, "ent")
+            || rd_bytes_starts_with(w, "zer")
+            || rd_bytes_starts_with(w, "emp")
+            || rd_bytes_starts_with(w, "miss")
+            || rd_bytes_starts_with(w, "über")
+            || rd_bytes_starts_with(w, "unter")
+            || rd_bytes_starts_with(w, "wider")
+        if has_insep {
+            if rd_bytes_eq(w, "bericht")
+                || rd_bytes_eq(w, "unterricht")
+                || rd_bytes_eq(w, "übersicht")
+                || rd_bytes_eq(w, "verzicht")
+                || rd_bytes_eq(w, "verdacht")
+                || rd_bytes_eq(w, "verlust")
+                || rd_bytes_eq(w, "verrat")
+                || rd_bytes_eq(w, "bereit")
+                || rd_bytes_eq(w, "bereits")
+            {
+                return false
+            }
+            return true
+        }
+    }
+
+    // 5. Common strong/irregular participles without ge-
+    if ends_en {
+        return rd_bytes_eq(w, "übergeben")
+            || rd_bytes_eq(w, "erhalten")
+            || rd_bytes_eq(w, "verboten")
+            || rd_bytes_eq(w, "vergessen")
+            || rd_bytes_eq(w, "verlassen")
+            || rd_bytes_eq(w, "verloren")
+            || rd_bytes_eq(w, "verstanden")
+            || rd_bytes_eq(w, "vertreten")
+            || rd_bytes_eq(w, "beschrieben")
+            || rd_bytes_eq(w, "besprochen")
+            || rd_bytes_eq(w, "bestanden")
+            || rd_bytes_eq(w, "betroffen")
+            || rd_bytes_eq(w, "bewiesen")
+            || rd_bytes_eq(w, "empfohlen")
+            || rd_bytes_eq(w, "enthalten")
+            || rd_bytes_eq(w, "entnommen")
+            || rd_bytes_eq(w, "entschieden")
+            || rd_bytes_eq(w, "entstanden")
+            || rd_bytes_eq(w, "übernommen")
+            || rd_bytes_eq(w, "übertragen")
+            || rd_bytes_eq(w, "unterbrochen")
+            || rd_bytes_eq(w, "verglichen")
+            || rd_bytes_eq(w, "verbunden")
+    }
+    false
+}
+
+@overflow(wrap)
+priv fn rd_sentence_is_passive(arena: [u8], spans: Vec<RdWordSpan>, lang: RdLang) -> bool {
     let n = spans.len()
     if n < 2 {
         return false
     }
-    if lang_is_es {
+    if lang == RdLang.Es {
         for i in 0..(n - 1) {
             let s0 = spans[i]
             if s0.len < 2 || s0.len > 7 {
@@ -1722,6 +2393,35 @@ priv fn rd_sentence_is_passive(arena: [u8], spans: Vec<RdWordSpan>, lang_is_es: 
                 if rd_is_es_se_passive_verb(arena[s1.start..(s1.start + s1.len)]) {
                     return true
                 }
+            }
+        }
+        false
+    } else if lang == RdLang.De {
+        // Vorgangspassiv only: werden-auxiliary + Partizip II anywhere in the
+        // sentence (German Satzklammer places the participle clause-finally, or
+        // right before werden in subordinate/modal clauses). Sein + participle is
+        // excluded because it collides with active perfect tense ("ist gegangen").
+        // Fast filter: only scan for participles if a werden-auxiliary is present.
+        let aux_idx = n
+        for i in 0..n {
+            let sp = spans[i]
+            if sp.len >= 4 && sp.len <= 8 && arena[sp.start] == 119 {
+                if rd_is_de_werden_aux(arena[sp.start..(sp.start + sp.len)]) {
+                    aux_idx = i
+                    break
+                }
+            }
+        }
+        if aux_idx == n {
+            return false
+        }
+        for i in 0..n {
+            if i == aux_idx {
+                continue
+            }
+            let sp = spans[i]
+            if sp.len >= 5 && rd_is_de_participle(arena[sp.start..(sp.start + sp.len)]) {
+                return true
             }
         }
         false
@@ -1769,7 +2469,7 @@ priv struct ReadabilityAccum {
 priv fn rd_process_sentence_spans(
     arena: [u8],
     spans: Vec<RdWordSpan>,
-    lang_is_es: bool,
+    lang: RdLang,
     precomputed_syllables: u64,
     mut cps: Vec<u32>,
     mut acc: ReadabilityAccum,
@@ -1781,11 +2481,18 @@ priv fn rd_process_sentence_spans(
         return
     }
     acc.total_sentences += 1
-    let sent_syllables: u64 = if lang_is_es {
+    let sent_syllables: u64 = if lang == RdLang.Es {
         let s: u64 = 0
         for i in 0..wc {
             let sp = spans[i]
             s += rd_count_syllables_es_bytes_buf(arena[sp.start..(sp.start + sp.len)], mut cps)
+        }
+        s
+    } else if lang == RdLang.De {
+        let s: u64 = 0
+        for i in 0..wc {
+            let sp = spans[i]
+            s += rd_count_syllables_de_bytes(arena[sp.start..(sp.start + sp.len)])
         }
         s
     } else {
@@ -1805,10 +2512,10 @@ priv fn rd_process_sentence_spans(
     if wc > 20 {
         acc.long_sentences += 1
     }
-    if rd_sentence_has_transition(arena, spans, lang_is_es) {
+    if rd_sentence_has_transition(arena, spans, lang) {
         acc.transition_sentences += 1
     }
-    if rd_sentence_is_passive(arena, spans, lang_is_es) {
+    if rd_sentence_is_passive(arena, spans, lang) {
         acc.passive_sentences += 1
     }
 
@@ -1867,7 +2574,7 @@ priv fn rd_scan_to_punct_simd(tb: [u8], pos: u64, mut pwc: u64, mut in_ws_word: 
 @overflow(wrap)
 priv fn scan_block_sentences(
     text: str,
-    lang_is_es: bool,
+    lang: RdLang,
     mut word_arena: std.bytes.Bytes,
     mut spans_buf: Vec<RdWordSpan>,
     mut abbrev_scratch: std.bytes.Bytes,
@@ -1942,7 +2649,9 @@ priv fn scan_block_sentences(
                         while wstart > start && !is_ascii_space(tb[wstart - 1]) {
                             wstart -= 1
                         }
-                        if !is_common_abbrev_range(text, wstart, i, mut abbrev_scratch) {
+                        if !is_common_abbrev_range(text, wstart, i, mut abbrev_scratch)
+                            && !(lang == RdLang.De && prev_digit && is_de_ordinal_before_dot(tb, wstart, i, n))
+                        {
                             is_boundary = true
                         }
                     }
@@ -1954,7 +2663,7 @@ priv fn scan_block_sentences(
                 while end < n && (tb[end] == 46 || tb[end] == 33 || tb[end] == 63 || tb[end] == 34 || tb[end] == 39 || tb[end] == 41) {
                     end += 1
                 }
-                let syl: u64 = if lang_is_es {
+                let syl: u64 = if lang != RdLang.En {
                     rd_extract_words_range_arena(text, start, end, mut word_arena, mut spans_buf)
                     0
                 } else {
@@ -1964,7 +2673,7 @@ priv fn scan_block_sentences(
                     rd_process_sentence_spans(
                         word_arena.view_of(),
                         spans_buf,
-                        lang_is_es,
+                        lang,
                         syl,
                         mut cps,
                         mut acc,
@@ -1980,7 +2689,7 @@ priv fn scan_block_sentences(
         i += 1
     }
     if start < n {
-        let syl: u64 = if lang_is_es {
+        let syl: u64 = if lang != RdLang.En {
             rd_extract_words_range_arena(text, start, n, mut word_arena, mut spans_buf)
             0
         } else {
@@ -1990,7 +2699,7 @@ priv fn scan_block_sentences(
             rd_process_sentence_spans(
                 word_arena.view_of(),
                 spans_buf,
-                lang_is_es,
+                lang,
                 syl,
                 mut cps,
                 mut acc,
@@ -2005,7 +2714,27 @@ priv fn scan_block_sentences(
 pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<CheckResult> {
     let results: Vec<CheckResult> = Vec.with_capacity(8)
     let lang = detect_language(doc, opts)
-    let lang_is_es = lang == "es"
+    let rd_lang = if lang == "es" {
+        RdLang.Es
+    } else if lang == "de" {
+        RdLang.De
+    } else if lang == "en" {
+        RdLang.En
+    } else {
+        RdLang.Other
+    }
+
+    if rd_lang == RdLang.Other {
+        results.push(make_check(
+            "readability-score",
+            Category.Readability,
+            Severity.Warning,
+            "Unsupported language for readability analysis",
+            "Readability scoring is not available for language '$lang'; no English fallback scoring was applied.",
+            "Use --lang en, --lang es, or --lang de, or declare a supported language.",
+        ))
+        return results
+    }
 
     let acc = ReadabilityAccum {
         total_sentences: 0,
@@ -2035,7 +2764,7 @@ pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<Chec
         for p in doc.paragraphs {
             let pwc = scan_block_sentences(
                 p,
-                lang_is_es,
+                rd_lang,
                 mut word_arena,
                 mut spans_buf,
                 mut abbrev_scratch,
@@ -2053,7 +2782,7 @@ pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<Chec
     } else if !doc.body_text.is_empty() {
         let _ = scan_block_sentences(
             doc.body_text,
-            lang_is_es,
+            rd_lang,
             mut word_arena,
             mut spans_buf,
             mut abbrev_scratch,
@@ -2087,12 +2816,12 @@ pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<Chec
         return results
     }
 
-    // 1. Readability score (Flesch Reading Ease for EN, Fernández Huerta for ES)
+    // 1. Readability score (Flesch Reading Ease for EN, Fernández Huerta for ES, Flesch-Amstad for DE)
     let score_words = if acc.prose_sentences >= 3 { acc.prose_words } else { acc.total_words }
     let score_syllables = if acc.prose_sentences >= 3 { acc.prose_syllables } else { acc.total_syllables }
     let score_sentences = if acc.prose_sentences >= 3 { acc.prose_sentences } else { acc.total_sentences }
     let wps = score_words.to_f64() / score_sentences.to_f64()
-    if lang_is_es {
+    if rd_lang == RdLang.Es {
         let syl_per_100 = (score_syllables.to_f64() * 100.0) / score_words.to_f64()
         let fh = 206.84 - (0.60 * syl_per_100) - (1.02 * wps)
         let fh_str = format_score_int(fh)
@@ -2122,6 +2851,39 @@ pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<Chec
                 "Difficult Spanish readability (Fernández Huerta)",
                 "Fernández Huerta score is $fh_str/100 ($score_words words, $score_sentences sentences).",
                 "Break up long sentences and replace dense polysyllabic jargon to reach 60+.",
+            ))
+        }
+    } else if rd_lang == RdLang.De {
+        // Flesch-Amstad (1978): 180 - ASL - 58.5 * ASW
+        let spw = score_syllables.to_f64() / score_words.to_f64()
+        let fa = 180.0 - wps - (58.5 * spw)
+        let fa_str = format_score_int(fa)
+        if fa >= 60.0 {
+            results.push(make_check(
+                "readability-score",
+                Category.Readability,
+                Severity.Good,
+                "Good German readability (Flesch-Amstad)",
+                "Flesch-Amstad score is $fa_str/100 ($score_words words, $score_sentences sentences).",
+                "",
+            ))
+        } else if fa >= 40.0 {
+            results.push(make_check(
+                "readability-score",
+                Category.Readability,
+                Severity.Warning,
+                "Fairly difficult German readability (Flesch-Amstad)",
+                "Flesch-Amstad score is $fa_str/100 ($score_words words, $score_sentences sentences).",
+                "Use shorter sentences and simpler everyday German vocabulary to reach 60+.",
+            ))
+        } else {
+            results.push(make_check(
+                "readability-score",
+                Category.Readability,
+                Severity.Error,
+                "Difficult German readability (Flesch-Amstad)",
+                "Flesch-Amstad score is $fa_str/100 ($score_words words, $score_sentences sentences).",
+                "Break up long sentences and simplify dense compound words to reach 60+.",
             ))
         }
     } else {
@@ -2323,7 +3085,7 @@ pub fn run_readability_checks(doc: HtmlDocument, opts: AuditOptions) -> Vec<Chec
                 Severity.Warning,
                 "Low transition word usage",
                 "$trans_pct% of sentences (${acc.transition_sentences}/${acc.prose_sentences}) contain transition words (target >= 30%).",
-                "Add connecting words (e.g. however, therefore, for example / sin embargo, además, por ejemplo) to improve flow.",
+                "Add connecting words (e.g. however, therefore / sin embargo, además / jedoch, außerdem) to improve flow.",
             ))
         } else {
             results.push(make_check(
